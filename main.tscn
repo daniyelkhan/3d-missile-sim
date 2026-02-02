@@ -1,0 +1,370 @@
+[gd_scene load_steps=18 format=3 uid="uid://dy737tjsc4gpy"]
+
+[ext_resource type="Script" path="res://main.gd" id="1_2um87"]
+[ext_resource type="PackedScene" uid="uid://dkbaw6ccmtlfl" path="res://camera_3d.tscn" id="1_78mlb"]
+[ext_resource type="PackedScene" uid="uid://b3ay0nhx0gm4u" path="res://rocket.tscn" id="3_ye4c4"]
+[ext_resource type="Script" path="res://rocketcamera.gd" id="4_cydj0"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_dp1d3"]
+sky_horizon_color = Color(0.64625, 0.65575, 0.67075, 1)
+ground_horizon_color = Color(0.64625, 0.65575, 0.67075, 1)
+
+[sub_resource type="Sky" id="Sky_bf5vh"]
+sky_material = SubResource("ProceduralSkyMaterial_dp1d3")
+
+[sub_resource type="Environment" id="Environment_mf1f8"]
+background_mode = 2
+sky = SubResource("Sky_bf5vh")
+tonemap_mode = 2
+fog_enabled = true
+fog_light_color = Color(0.469702, 0.504439, 0.559031, 1)
+
+[sub_resource type="LabelSettings" id="LabelSettings_6g8gt"]
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_rq3e4"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_m7ktn"]
+albedo_color = Color(2.52686e-07, 0.263755, 0.040062, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_nj05x"]
+material = SubResource("StandardMaterial3D_m7ktn")
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ln1ji"]
+size = Vector3(10000, 2, 10000)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_kmagn"]
+albedo_color = Color(0, 0, 0, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_7vwma"]
+material = SubResource("StandardMaterial3D_kmagn")
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_hg7pa"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7lqa7"]
+shading_mode = 0
+albedo_color = Color(0, 0.576471, 0.133333, 1)
+
+[sub_resource type="ImmediateMesh" id="ImmediateMesh_7wusy"]
+
+[node name="Node3D" type="Node3D"]
+script = ExtResource("1_2um87")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_mf1f8")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.866024, -0.433016, 0.250001, 0, 0.499998, 0.866026, -0.500003, 0.749999, -0.43301, 36.2099, 92.3818, -2.97131)
+shadow_enabled = true
+
+[node name="Camera3D" parent="." instance=ExtResource("1_78mlb")]
+transform = Transform3D(0.0378118, 0, 0.999285, 0, 1, 0, -0.999285, 0, 0.0378118, 5.39204, 4.6729, 0)
+fov = 92.2146
+
+[node name="CanvasLayer" type="CanvasLayer" parent="."]
+
+[node name="Panel" type="Panel" parent="CanvasLayer"]
+offset_top = -4.0
+offset_right = 359.0
+offset_bottom = 3956.0
+
+[node name="ScrollContainer" type="ScrollContainer" parent="CanvasLayer/Panel"]
+layout_mode = 1
+offset_top = 1.0
+offset_right = 364.0
+offset_bottom = 1021.0
+scroll_deadzone = 90
+
+[node name="control" type="VBoxContainer" parent="CanvasLayer/Panel/ScrollContainer"]
+custom_minimum_size = Vector2(500, 1200)
+layout_mode = 2
+size_flags_horizontal = 4
+
+[node name="LABELS" type="Node" parent="CanvasLayer/Panel/ScrollContainer/control"]
+
+[node name="Label" type="Label" parent="CanvasLayer/Panel/ScrollContainer/control/LABELS"]
+offset_left = 8.0
+offset_top = -1.0
+offset_right = 261.0
+offset_bottom = 56.0
+theme_override_font_sizes/font_size = 100
+text = "ROCKET SETTINGS:"
+label_settings = SubResource("LabelSettings_6g8gt")
+uppercase = true
+
+[node name="Label2" type="Label" parent="CanvasLayer/Panel/ScrollContainer/control/LABELS"]
+offset_top = 54.0
+offset_right = 140.0
+offset_bottom = 81.0
+text = "z-axis rotation:      "
+
+[node name="Label3" type="Label" parent="CanvasLayer/Panel/ScrollContainer/control/LABELS"]
+offset_left = 3.0
+offset_top = 99.0
+offset_right = 143.0
+offset_bottom = 126.0
+text = "x-axis rotation:      "
+
+[node name="Label4" type="Label" parent="CanvasLayer/Panel/ScrollContainer/control/LABELS"]
+offset_left = 9.0
+offset_top = 149.0
+offset_right = 150.0
+offset_bottom = 176.0
+text = "rocket mass(KG):"
+
+[node name="Label5" type="Label" parent="CanvasLayer/Panel/ScrollContainer/control/LABELS"]
+offset_left = 10.0
+offset_top = 193.0
+offset_right = 151.0
+offset_bottom = 220.0
+text = "fuel mass(KG):"
+
+[node name="Label6" type="Label" parent="CanvasLayer/Panel/ScrollContainer/control/LABELS"]
+offset_top = 234.0
+offset_right = 141.0
+offset_bottom = 261.0
+text = "drag coefficient:"
+
+[node name="Label7" type="Label" parent="CanvasLayer/Panel/ScrollContainer/control/LABELS"]
+offset_left = 2.0
+offset_top = 275.0
+offset_right = 143.0
+offset_bottom = 302.0
+text = "cross section area(M):"
+
+[node name="Label8" type="Label" parent="CanvasLayer/Panel/ScrollContainer/control/LABELS"]
+offset_left = 1.0
+offset_top = 319.0
+offset_right = 145.0
+offset_bottom = 346.0
+text = "COP offset:"
+
+[node name="Label9" type="Label" parent="CanvasLayer/Panel/ScrollContainer/control/LABELS"]
+offset_left = 6.0
+offset_top = 361.0
+offset_right = 150.0
+offset_bottom = 388.0
+text = "Thrust(N):"
+
+[node name="Label10" type="Label" parent="CanvasLayer/Panel/ScrollContainer/control/LABELS"]
+offset_left = 3.0
+offset_top = 401.0
+offset_right = 147.0
+offset_bottom = 428.0
+text = "specific impulse(S):"
+
+[node name="Label11" type="Label" parent="CanvasLayer/Panel/ScrollContainer/control/LABELS"]
+offset_left = 3.0
+offset_top = 439.0
+offset_right = 147.0
+offset_bottom = 466.0
+text = "burn time:"
+
+[node name="button" type="Node" parent="CanvasLayer/Panel/ScrollContainer/control"]
+
+[node name="LaunchButton" type="Button" parent="CanvasLayer/Panel/ScrollContainer/control/button"]
+offset_left = 201.0
+offset_top = 594.0
+offset_right = 343.0
+offset_bottom = 634.0
+theme_override_colors/font_disabled_color = Color(0.368627, 0.498039, 0.741176, 1)
+theme_override_colors/font_hover_color = Color(0, 0, 0.0980392, 1)
+action_mode = 0
+text = "LAUNCH rocket"
+
+[node name="restartbtn" type="Button" parent="CanvasLayer/Panel/ScrollContainer/control/button"]
+offset_left = 31.0
+offset_top = 590.0
+offset_right = 173.0
+offset_bottom = 630.0
+theme_override_colors/font_disabled_color = Color(0.368627, 0.498039, 0.741176, 1)
+theme_override_colors/font_hover_color = Color(0, 0, 0.0980392, 1)
+action_mode = 0
+text = "reset sim."
+
+[node name="random" type="Button" parent="CanvasLayer/Panel/ScrollContainer/control/button"]
+offset_left = 311.0
+offset_top = 493.0
+offset_right = 342.0
+offset_bottom = 522.0
+
+[node name="imputs" type="Node" parent="CanvasLayer/Panel/ScrollContainer/control"]
+
+[node name="angle z" type="SpinBox" parent="CanvasLayer/Panel/ScrollContainer/control/imputs"]
+offset_left = 131.0
+offset_top = 52.0
+offset_right = 247.0
+offset_bottom = 83.0
+min_value = -90.0
+max_value = 90.0
+alignment = 1
+
+[node name="angle x" type="SpinBox" parent="CanvasLayer/Panel/ScrollContainer/control/imputs"]
+offset_left = 126.0
+offset_top = 100.0
+offset_right = 242.0
+offset_bottom = 131.0
+min_value = -90.0
+max_value = 90.0
+alignment = 1
+
+[node name="fuel_dry" type="SpinBox" parent="CanvasLayer/Panel/ScrollContainer/control/imputs"]
+offset_left = 145.0
+offset_top = 148.0
+offset_right = 261.0
+offset_bottom = 179.0
+max_value = 1e+10
+value = 25000.0
+alignment = 1
+
+[node name="mass_fuel" type="SpinBox" parent="CanvasLayer/Panel/ScrollContainer/control/imputs"]
+offset_left = 130.0
+offset_top = 190.0
+offset_right = 246.0
+offset_bottom = 221.0
+max_value = 1e+08
+value = 20000.0
+alignment = 1
+
+[node name="drag_c" type="SpinBox" parent="CanvasLayer/Panel/ScrollContainer/control/imputs"]
+offset_left = 130.0
+offset_top = 235.0
+offset_right = 246.0
+offset_bottom = 266.0
+min_value = -90.0
+max_value = 90.0
+step = 0.1
+value = 0.5
+alignment = 1
+
+[node name="area" type="SpinBox" parent="CanvasLayer/Panel/ScrollContainer/control/imputs"]
+offset_left = 174.0
+offset_top = 275.0
+offset_right = 290.0
+offset_bottom = 306.0
+max_value = 20.0
+step = 0.1
+value = 2.5
+alignment = 1
+
+[node name="cop_y" type="SpinBox" parent="CanvasLayer/Panel/ScrollContainer/control/imputs"]
+offset_left = 130.0
+offset_top = 319.0
+offset_right = 246.0
+offset_bottom = 350.0
+min_value = -90.0
+max_value = 90.0
+step = 0.1
+value = -5.0
+alignment = 1
+
+[node name="thrust" type="SpinBox" parent="CanvasLayer/Panel/ScrollContainer/control/imputs"]
+offset_left = 130.0
+offset_top = 359.0
+offset_right = 246.0
+offset_bottom = 390.0
+max_value = 5e+10
+value = 1.2e+06
+alignment = 1
+
+[node name="isp" type="SpinBox" parent="CanvasLayer/Panel/ScrollContainer/control/imputs"]
+offset_left = 151.0
+offset_top = 400.0
+offset_right = 267.0
+offset_bottom = 431.0
+max_value = 20000.0
+value = 80.0
+alignment = 1
+
+[node name="burn time" type="SpinBox" parent="CanvasLayer/Panel/ScrollContainer/control/imputs"]
+offset_left = 133.0
+offset_top = 438.0
+offset_right = 249.0
+offset_bottom = 469.0
+max_value = 20000.0
+step = 0.1
+value = 160.0
+alignment = 1
+
+[node name="rocket" parent="." instance=ExtResource("3_ye4c4")]
+transform = Transform3D(0.999984, 0, 0.00561993, 0, 1, 0, -0.00561993, 0, 0.999984, 0.0737734, 1.31782, 0.624073)
+physics_material_override = SubResource("PhysicsMaterial_rq3e4")
+
+[node name="ground" type="StaticBody3D" parent="."]
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="ground"]
+transform = Transform3D(100000, 0, 0, 0, 2, 0, 0, 0, 750000, 0, 0, 0)
+mesh = SubResource("BoxMesh_nj05x")
+skeleton = NodePath("")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ground"]
+shape = SubResource("BoxShape3D_ln1ji")
+
+[node name="platform" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+
+[node name="plateform" type="MeshInstance3D" parent="platform"]
+transform = Transform3D(6.99998, 0.00229928, 0.000340081, -0.016095, 0.999997, 0.000954269, -0.000337863, -0.000136437, 7, 0, 0, 0)
+mesh = SubResource("BoxMesh_7vwma")
+skeleton = NodePath("../..")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="platform"]
+shape = SubResource("BoxShape3D_hg7pa")
+
+[node name="trejectoryline" type="MeshInstance3D" parent="."]
+material_override = SubResource("StandardMaterial3D_7lqa7")
+mesh = SubResource("ImmediateMesh_7wusy")
+
+[node name="stats" type="CanvasLayer" parent="."]
+
+[node name="result" type="Panel" parent="stats"]
+offset_left = 887.0
+offset_top = 2.0
+offset_right = 1151.0
+offset_bottom = 209.0
+
+[node name="time_label" type="Label" parent="stats/result"]
+layout_mode = 0
+offset_left = 2.0
+offset_top = 5.0
+offset_right = 263.0
+offset_bottom = 35.0
+text = "time:"
+
+[node name="fuel_left" type="Label" parent="stats/result"]
+layout_mode = 0
+offset_left = 3.0
+offset_top = 70.0
+offset_right = 199.0
+offset_bottom = 93.0
+text = "fuel left:"
+
+[node name="distance_trevelled" type="Label" parent="stats/result"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = 97.0
+offset_right = 253.0
+offset_bottom = 146.0
+text = "distance crossed:"
+
+[node name="max_height" type="Label" parent="stats/result"]
+layout_mode = 0
+offset_left = 2.0
+offset_top = 123.0
+offset_right = 248.0
+offset_bottom = 146.0
+text = "max height reached:"
+
+[node name="camera_direction" type="Label" parent="stats/result"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = 42.0
+offset_right = 44.0
+offset_bottom = 65.0
+
+[node name="rocketcamera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5.66637, 12.991)
+script = ExtResource("4_cydj0")
+
+[connection signal="pressed" from="CanvasLayer/Panel/ScrollContainer/control/button/LaunchButton" to="." method="_on_launch_button_pressed"]
+[connection signal="pressed" from="CanvasLayer/Panel/ScrollContainer/control/button/LaunchButton" to="rocket" method="_on_launch_button_pressed"]
+[connection signal="pressed" from="CanvasLayer/Panel/ScrollContainer/control/button/restartbtn" to="." method="_on_restartbtn_pressed"]

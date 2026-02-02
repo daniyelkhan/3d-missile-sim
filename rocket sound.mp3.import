@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://cnpuduim24col"
+path="res://.godot/imported/rocket sound.mp3-fa014f770fedc6533d0fb159e366d39a.mp3str"
+
+[deps]
+
+source_file="res://rocket sound.mp3"
+dest_files=["res://.godot/imported/rocket sound.mp3-fa014f770fedc6533d0fb159e366d39a.mp3str"]
+
+[params]
+
+loop=true
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

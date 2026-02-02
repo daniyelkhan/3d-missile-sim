@@ -1,0 +1,260 @@
+[gd_scene load_steps=13 format=3 uid="uid://b3ay0nhx0gm4u"]
+
+[ext_resource type="ArrayMesh" uid="uid://bpthmd0adi4wi" path="res://rocket.obj" id="1_2kkal"]
+[ext_resource type="Texture2D" uid="uid://bn4vd82sdyys8" path="res://rocket_symbol.png" id="2_kxifs"]
+[ext_resource type="AudioStream" uid="uid://cnpuduim24col" path="res://rocket sound.mp3" id="3_v5hcn"]
+
+[sub_resource type="GDScript" id="GDScript_qjk8w"]
+script/source = "extends RigidBody3D
+
+# --- Constants ---
+const G = 9.81
+
+# --- 12-Layer Atmosphere ---
+var atmos_layers = [
+	{\"alt\": 0,     \"w\": Vector3(2,0,0),  \"r\": 1.225},
+	{\"alt\": 1000,  \"w\": Vector3(5,0,2),  \"r\": 1.112},
+	{\"alt\": 2000,  \"w\": Vector3(10,0,4), \"r\": 1.007},
+	{\"alt\": 5000,  \"w\": Vector3(18,0,8), \"r\": 0.736},
+	{\"alt\": 10000, \"w\": Vector3(25,0,5), \"r\": 0.413},
+	{\"alt\": 20000, \"w\": Vector3(0,0,0),  \"r\": 0.088}
+]
+
+# --- Nodes ---
+@onready var exhaust_node = $engineexhaust
+@onready var engine_sfx = $enginesound
+@onready var symbol = $rocketsymbol
+@onready var traj_line: MeshInstance3D = get_tree().root.find_child(\"TrajectoryLine\", true, false)
+
+# --- Variables ---
+var is_flying: bool = false
+var is_landed: bool = false
+var fuel_mass: float = 0.0
+var dry_mass: float = 0.0
+var thrust_val: float = 0.0
+var isp_val: float = 0.0
+var drag_c: float = 0.0
+var area_ref: float = 0.0
+var cop_y: float = 0.0
+
+# Metrics
+var max_h: float = 0.0
+var max_dist: float = 0.0
+var flight_time: float = 0.0
+var start_pos: Vector3 = Vector3.ZERO
+
+func _ready():
+	freeze = true
+	freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+	continuous_cd = true 
+	contact_monitor = true
+	max_contacts_reported = 10
+	can_sleep = false 
+	symbol.visible = false
+	exhaust_node.emitting = false
+	
+
+# --- 1. THE PREDICTION (Simulates Powered + Coasting Phases) ---
+func get_mission_prediction(data: Dictionary) -> Dictionary:
+	var v_fuel = data.m_fuel
+	var v_mass = data.m_dry + v_fuel
+	var v_pos = Vector3(0, 0.5, 0)
+	var v_vel = Vector3.ZERO
+	
+	var sim_basis = Basis.from_euler(Vector3(deg_to_rad(data.angle_x), 0, deg_to_rad(data.angle_z)))
+	var nose = sim_basis.y.normalized()
+	
+	if nose.y <= 0 or (nose.y * data.thrust) <= (v_mass * G):
+		return {\"can_fly\": false, \"reason\": \"TWR too low!\"}
+
+	var sim_max_h = 0.0
+	for i in range(2000): 
+		var rho = _get_atmos(v_pos.y).r
+		var f_net = Vector3.DOWN * v_mass * G
+		
+		if v_fuel > 0:
+			f_net += nose * data.thrust
+			v_fuel -= (data.thrust / (data.isp * G)) * 0.1
+			v_mass = data.m_dry + max(0, v_fuel)
+		
+		var speed = v_vel.length()
+		if speed > 0.1:
+			f_net -= v_vel.normalized() * 0.5 * rho * speed * speed * data.drag_c * data.area
+		
+		v_vel += (f_net / v_mass) * 0.1
+		v_pos += v_vel * 0.1
+		
+		if v_pos.y > sim_max_h: sim_max_h = v_pos.y
+		if i > 50 and v_pos.y < 0: break # Impact check
+		
+	return {
+		\"can_fly\": true,
+		\"max_height\": snapped(sim_max_h, 1),
+		\"distance\": snapped(Vector2(v_pos.x, v_pos.z).length(), 1)
+	}
+
+# --- 2. THE REAL-TIME FLIGHT ---
+func _physics_process(delta):
+	if not is_flying or is_landed: return
+	
+	flight_time += delta
+	var alt = global_position.y
+	if alt > max_h: max_h = alt
+	
+	var current_d = Vector2(global_position.x, global_position.z).distance_to(Vector2(start_pos.x, start_pos.z))
+	if current_d > max_dist: max_dist = current_d
+
+	if flight_time > 2.0 and alt < 0.4 and linear_velocity.length() < 1.0:
+		_on_landing()
+		return
+
+	var atmos = _get_atmos(alt)
+	var f_thrust = Vector3.ZERO
+
+	# ENGINE LOGIC
+	if fuel_mass > 0.01:
+		fuel_mass = max(0.0, fuel_mass - (thrust_val / (isp_val * G)) * delta)
+		mass = dry_mass + fuel_mass
+		f_thrust = global_transform.basis.y * thrust_val
+		angular_damp = 0.5
+	else:
+
+		fuel_mass = 0.0
+		if exhaust_node: exhaust_node.emitting = false
+		if engine_sfx and engine_sfx.playing: engine_sfx.stop()
+
+		angular_damp = 3.0 
+
+	var v_rel = linear_velocity - atmos.w
+	var speed = v_rel.length()
+	var f_drag = Vector3.ZERO
+	var t_stab = Vector3.ZERO
+	
+	if speed > 0.5:
+		f_drag = -v_rel.normalized() * 0.5 * atmos.r * speed * speed * drag_c * area_ref
+
+		var nose_dir = global_transform.basis.y
+		var lever = nose_dir * cop_y 
+		t_stab = lever.cross(f_drag)
+
+	apply_central_force(f_thrust + f_drag + (Vector3.DOWN * mass * G))
+	apply_torque(t_stab) 
+
+func _on_landing():
+	is_landed = true
+	is_flying = false
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+
+func start_launch(data: Dictionary):
+	dry_mass = data.m_dry; fuel_mass = data.m_fuel; thrust_val = data.thrust
+	isp_val = data.isp; drag_c = data.drag_c; area_ref = data.area; cop_y = data.cop_y
+	
+	global_position += global_transform.basis.y * 0.5
+	start_pos = global_position
+	is_flying = true; is_landed = false; freeze = false
+	exhaust_node.emitting = true
+	engine_sfx.play()
+	symbol.visible = true
+
+func _get_atmos(alt):
+	var current = atmos_layers[0]
+	for l in atmos_layers:
+		if alt >= l.alt: current = l
+		else: break
+	return current
+
+func update_pad_visuals(data: Dictionary):
+	rotation_degrees.x = data.angle_x
+	rotation_degrees.z = data.angle_z
+	_draw_line(data)
+
+func _draw_line(data):
+	if not traj_line: return
+	var im: ImmediateMesh = traj_line.mesh
+	im.clear_surfaces(); im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
+	var v_pos = global_position; var v_vel = Vector3.ZERO; var v_f = data.m_fuel; var v_m = data.m_dry + v_f
+	var nose = global_transform.basis.y
+	
+	for i in range(250): 
+		var f = (Vector3.DOWN * v_m * G)
+		if v_f > 0: f += nose * data.thrust
+		v_vel += (f / v_m) * 0.1; v_pos += v_vel * 0.1
+		im.surface_add_vertex(v_pos)
+		if v_pos.y < -0.5: break
+	im.surface_end()
+"
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_pbk5f"]
+points = PackedVector3Array(-0.499938, -0.66662, -1.79804, -0.499547, -0.666228, -1.85273, 0.499841, -0.66662, -1.79804, -0.499938, -0.66662, -1.71845, -0.499938, 0.33316, -1.79804, -0.496415, -0.663096, -1.8708, 0.499449, -0.666228, -1.85273, -0.499547, 0.332768, -1.85273, 0.499841, 0.33316, -1.79804, 0.499939, 0.333257, -1.71845, 0.499841, -0.66662, -1.71845, -0.499547, -0.666228, -1.65741, -0.499938, 0.33316, -1.71845, 0.496317, -0.663096, -1.8708, -0.496415, 0.329636, -1.8708, -0.19467, -0.166779, -2.48264, -0.189483, -0.166779, -2.49289, -0.174411, -0.240772, -2.49289, -0.133989, -0.30067, -2.4924, -0.0740902, -0.341092, -2.4924, -9.76622e-05, -0.356165, -2.4924, -9.76622e-05, -0.361352, -2.48215, 0.499449, 0.332768, -1.85273, -0.499547, 0.332768, -1.65741, 0.499449, 0.332768, -1.65741, 0.499449, -0.666228, -1.65741, -0.132619, -0.638824, -0.504525, -0.353128, -0.519809, 1.06293, -0.35303, -0.516873, 1.06488, 0.496317, 0.329636, -1.8708, 0.0739927, -0.341092, -2.4924, 0.133891, -0.30067, -2.49192, 0.174215, -0.240772, -2.49192, 0.189386, -0.166779, -2.49192, 0.194573, -0.166779, -2.48166, -0.00293601, 0.192124, -2.36984, -0.133989, -0.0327899, -2.4924, -0.174411, -0.0926887, -2.49289, -0.178815, -0.166779, -2.4968, -0.164525, -0.236661, -2.4968, -0.126453, -0.293134, -2.4968, -0.0699795, -0.331207, -2.4968, -9.76622e-05, -0.345496, -2.4968, -0.35303, 0.183413, 1.06488, -0.353128, 0.186349, 1.06293, -0.350192, 0.186251, 1.06488, 0.350094, 0.186251, 1.06488, 0.35303, 0.186349, 1.06293, 0.352933, 0.183413, 1.06488, 0.352933, -0.516873, 1.06488, 0.35303, -0.519809, 1.06293, 0.132521, -0.638824, -0.504525, -0.350192, -0.519711, 1.06488, -9.76622e-05, -0.368497, 2.04051, -9.76622e-05, -0.326117, 2.25292, -0.0649879, -0.312219, 2.25292, -0.11275, -0.279432, 2.25292, -0.145538, -0.231669, 2.25292, -0.159436, -0.166779, 2.25292, -0.201815, -0.166779, 2.04051, 0.174215, -0.0926887, -2.49192, 0.133891, -0.0327899, -2.49192, 0.00283852, 0.192124, -2.36984, 0.069882, -0.331207, -2.49631, 0.126355, -0.293134, -2.49631, 0.164428, -0.236661, -2.49631, 0.178717, -0.166779, -2.49631, 0.164428, -0.0967994, -2.49631, -9.76622e-05, 0.0227044, -2.4924, -0.0740902, 0.00753397, -2.4924, -0.0699795, -0.00225341, -2.4968, -0.126453, -0.0403262, -2.4968, -0.164525, -0.0967994, -2.4968, -9.76622e-05, 0.0120361, -2.4968, -0.145538, -0.101791, 2.25292, -0.11275, -0.0540286, 2.25292, -0.0649879, -0.0212409, 2.25292, -9.76622e-05, -0.00734282, 2.25292, -9.76622e-05, 0.0350364, 2.04051, 0.0648904, -0.0212409, 2.25292, 0.112653, -0.0540286, 2.25292, 0.14544, -0.101791, 2.25292, 0.159241, -0.166779, 2.25292, 0.201718, -0.166779, 2.04051, 0.14544, -0.231669, 2.25292, 0.112653, -0.279432, 2.25292, 0.0648904, -0.312219, 2.25292, 0.350094, -0.519711, 1.06488, 0.0449242, -0.267393, 2.37206, -9.76622e-05, -0.276985, 2.37206, -0.0450217, -0.267393, 2.37206, -0.0780051, -0.244686, 2.37206, -0.100712, -0.211703, 2.37206, -0.110303, -0.166779, 2.37206, -0.100712, -0.121757, 2.37206, 0.126355, -0.0403262, -2.49631, 0.0739927, 0.00753397, -2.4924, 0.069882, -0.00225341, -2.49631, -0.0780051, -0.0887737, 2.37206, -0.0450217, -0.066067, 2.37206, -9.76622e-05, -0.0564754, 2.37206, 0.0449242, -0.066067, 2.37206, 0.0779077, -0.0887737, 2.37206, 0.100614, -0.121757, 2.37206, 0.110206, -0.166779, 2.37206, 0.100614, -0.211703, 2.37206, 0.0779077, -0.244686, 2.37206, 0.0327879, -0.240282, 2.43164, -9.76622e-05, -0.247231, 2.43164, -0.0328853, -0.240282, 2.43164, -0.0569623, -0.223644, 2.43164, -0.0736008, -0.199567, 2.43164, -0.0805498, -0.166779, 2.43164, -0.0736008, -0.133893, 2.43164, -0.0569623, -0.109817, 2.43164, -0.0328853, -0.093178, 2.43164, -9.76622e-05, -0.086229, 2.43164, 0.0327879, -0.093178, 2.43164, 0.0568648, -0.109817, 2.43164, 0.0735033, -0.133893, 2.43164, 0.0804524, -0.166779, 2.43164, 0.0735033, -0.199567, 2.43164, 0.0568648, -0.223644, 2.43164, 0.0394433, -0.206222, 2.46777, 0.0227069, -0.217771, 2.46777, -9.76622e-05, -0.222567, 2.46777, -0.0228043, -0.217771, 2.46777, -0.0395407, -0.206222, 2.46777, -0.0510899, -0.189486, 2.46777, -0.0558856, -0.166779, 2.46777, -0.0510899, -0.143974, 2.46777, -0.0395407, -0.127238, 2.46777, -0.0228043, -0.115689, 2.46777, -9.76622e-05, -0.110893, 2.46777, 0.0227069, -0.115689, 2.46777, 0.0394433, -0.127238, 2.46777, 0.0509924, -0.143974, 2.46777, 0.0557882, -0.166779, 2.46777, 0.0509924, -0.189486, 2.46777, 0.0303411, -0.19712, 2.47949, 0.0174217, -0.206026, 2.47949, -9.76622e-05, -0.209746, 2.47949, -0.017617, -0.206026, 2.47949, -0.0304385, -0.19712, 2.47949, -0.039345, -0.184298, 2.47949, -0.0430642, -0.166779, 2.47949, -0.039345, -0.14926, 2.47949, -0.0304385, -0.13634, 2.47949, -0.017617, -0.127532, 2.47949, -9.76622e-05, -0.123715, 2.47949, 0.0174217, -0.127532, 2.47949, 0.0303411, -0.13634, 2.47949, 0.0391497, -0.14926, 2.47949, 0.0429668, -0.166779, 2.47949, 0.0391497, -0.184298, 2.47949, 0.0152685, -0.182047, 2.4917, 0.00871095, -0.186452, 2.4917, -9.76622e-05, -0.188311, 2.4917, -0.00880843, -0.186452, 2.4917, -0.015366, -0.182047, 2.4917, -0.0197703, -0.17549, 2.4917, -0.0216299, -0.166779, 2.4917, -0.0197703, -0.15797, 2.4917, -0.015366, -0.151413, 2.4917, -0.00880843, -0.147009, 2.4917, -9.76622e-05, -0.145149, 2.4917, 0.00871095, -0.147009, 2.4917, 0.0152685, -0.151413, 2.4917, 0.0196728, -0.15797, 2.4917, 0.0215324, -0.166779, 2.4917, 0.0196728, -0.17549, 2.4917)
+
+[sub_resource type="Gradient" id="Gradient_2op6h"]
+offsets = PackedFloat32Array(0, 0.341463, 0.447154)
+colors = PackedColorArray(0.823975, 0.611546, 0, 1, 0.988235, 0.454902, 0.211765, 1, 1, 0, 0, 1)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_dlqwj"]
+gradient = SubResource("Gradient_2op6h")
+
+[sub_resource type="Curve" id="Curve_2wxko"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1e-05, 0.505494), 0.0, 0.0, 0, 0, Vector2(1, 0), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="CurveTexture" id="CurveTexture_rcccd"]
+width = 220
+curve = SubResource("Curve_2wxko")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_x4qmk"]
+emission_shape = 4
+emission_point_count = 1
+direction = Vector3(0, -1, 0)
+spread = 2.0
+initial_velocity_min = 10.0
+initial_velocity_max = 20.0
+gravity = Vector3(0, 0, 0)
+scale_min = 0.0
+scale_max = 100.0
+scale_curve = SubResource("CurveTexture_rcccd")
+color_ramp = SubResource("GradientTexture1D_dlqwj")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_k1hyp"]
+transparency = 1
+shading_mode = 0
+vertex_color_use_as_albedo = true
+billboard_mode = 3
+particles_anim_h_frames = 1
+particles_anim_v_frames = 1
+particles_anim_loop = false
+
+[sub_resource type="QuadMesh" id="QuadMesh_hkigj"]
+material = SubResource("StandardMaterial3D_k1hyp")
+
+[node name="rocket" type="RigidBody3D"]
+rotation_order = 0
+script = SubResource("GDScript_qjk8w")
+
+[node name="Rocket" type="MeshInstance3D" parent="."]
+transform = Transform3D(-1, 8.74228e-08, -4.37114e-08, -4.37114e-08, 1.91069e-15, 1, 8.74228e-08, 1, 1.91069e-15, 0, 2.70926, 0)
+mesh = ExtResource("1_2kkal")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(-1, -8.74228e-08, -3.82137e-15, 0, -4.37114e-08, 1, -8.74228e-08, 1, 4.37114e-08, 0, 2.709, 0)
+shape = SubResource("ConvexPolygonShape3D_pbk5f")
+
+[node name="engineexhaust" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.12, 0)
+process_material = SubResource("ParticleProcessMaterial_x4qmk")
+draw_pass_1 = SubResource("QuadMesh_hkigj")
+
+[node name="rocketsymbol" type="Sprite3D" parent="."]
+transform = Transform3D(0.4, 0, 0, 0, 0.4, 0, 0, 0, 0.4, -0.129815, 2.40768, 0)
+extra_cull_margin = 100.0
+modulate = Color(0, 0.384314, 1, 1)
+billboard = 1
+no_depth_test = true
+fixed_size = true
+texture = ExtResource("2_kxifs")
+
+[node name="enginesound" type="AudioStreamPlayer3D" parent="."]
+stream = ExtResource("3_v5hcn")
+unit_size = 50.0
+max_distance = 2000.0
